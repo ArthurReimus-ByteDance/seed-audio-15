@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const env = getServerEnv();
   if (!isConfigured(env)) {
     return NextResponse.json(
-      { error: "Seed Audio is not configured on the server. Set SEED_AUDIO_API_KEY and SEED_AUDIO_MODEL." },
+      { error: "Seed Audio is not configured on the server. Set ARK_API_KEY (preferred) or SEED_AUDIO_API_KEY (legacy fallback) to a ModelArk API key." },
       { status: 503 },
     );
   }

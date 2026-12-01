@@ -3,7 +3,7 @@
 import { Download, LogOut, Upload } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,24 @@ function useStorageEstimate() {
   return estimate;
 }
 
+const subscribeToHydration = () => () => undefined;
+
 export function SettingsPanel() {
+  const ready = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  if (!ready) {
+    return (
+      <div className="space-y-6" role="status" aria-busy="true">
+        <span className="sr-only">Loading settings</span>
+        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-52 w-full rounded-2xl" />
+      </div>
+    );
+  }
+  return <SettingsContent />;
+}
+
+function SettingsContent() {
   const router = useRouter();
   const status = useServiceStatus();
   const { theme = "system", setTheme } = useTheme();
@@ -120,14 +137,14 @@ export function SettingsPanel() {
         ) : (
           <>
             <Row label="API key and model">{data.configured ? <Badge className="bg-success/15 text-success">Configured</Badge> : <Badge variant="outline">Missing</Badge>}</Row>
-            <Row label="Model endpoint ID">
+            <Row label="Model">
               <code className="font-mono text-xs">{data.modelHint ?? "not set"}</code>
             </Row>
             <Row label="Endpoint host">
               <code className="font-mono text-xs">{data.endpointHost}</code>
             </Row>
-            <Row label="Concurrency">
-              {data.inFlight} of {data.maxConcurrency} running{data.queued > 0 ? `, ${data.queued} queued` : ""}
+            <Row label="Jobs">
+              {data.inFlight} running{data.queued > 0 ? `, ${data.queued} queued` : ""}
             </Row>
             <Row label="Video muxing (ffmpeg)">
               {data.ffmpeg ? <Badge className="bg-success/15 text-success">Available</Badge> : <span className="text-muted-foreground">Not found (set FFMPEG_PATH)</span>}

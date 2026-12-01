@@ -19,9 +19,9 @@ const CREATE_ITEMS: NavItem[] = STUDIO_MODES.map((mode) => ({
 function NavSection({ title, items, onNavigate }: { title?: string; items: NavItem[]; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       {title ? (
-        <p className="px-3 pb-1 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">{title}</p>
+        <p className="px-3 pb-2 text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">{title}</p>
       ) : null}
       {items.map(({ href, label, icon: Icon }) => {
         const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -32,12 +32,13 @@ function NavSection({ title, items, onNavigate }: { title?: string; items: NavIt
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-              active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              "group relative flex min-h-11 items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-medium transition-colors",
+              active ? "border-brand/15 bg-sidebar-accent text-sidebar-accent-foreground shadow-[var(--shadow-control)]" : "border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground",
             )}
           >
             <Icon className={cn("size-4 shrink-0", active && "text-brand")} />
             {label}
+            {active ? <span className="ml-auto size-1.5 rounded-full bg-brand" aria-hidden /> : null}
           </Link>
         );
       })}
@@ -47,21 +48,21 @@ function NavSection({ title, items, onNavigate }: { title?: string; items: NavIt
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <div className="flex h-full flex-col gap-6 p-4">
-      <Link href="/" onClick={onNavigate} className="flex flex-col gap-3 px-2 pt-1" aria-label="Seed Audio Studio home">
-        <BytePlusLogo className="h-6" />
+    <div className="flex h-full flex-col gap-7 p-4 pt-7">
+      <Link href="/" onClick={onNavigate} className="flex flex-col gap-5 px-3" aria-label="Seed Audio Studio home">
+        <BytePlusLogo className="h-5" />
         <span className="leading-tight">
-          <span className="block text-sm font-semibold tracking-tight">Seed Audio Studio</span>
-          <span className="block text-[11px] text-muted-foreground">Model 1.5 · Early access</span>
+          <span className="block text-[17px] font-semibold tracking-tight">Seed Audio Studio</span>
+          <span className="mt-1.5 block text-[11px] text-muted-foreground">Your sound, reimagined.</span>
         </span>
       </Link>
-      <nav className="flex flex-1 flex-col gap-6 overflow-y-auto" aria-label="Main">
+      <nav className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto" aria-label="Main">
         <NavSection items={[HOME_ITEM]} onNavigate={onNavigate} />
         <NavSection title="Create" items={CREATE_ITEMS} onNavigate={onNavigate} />
         <NavSection title="Resources" items={RESOURCE_ITEMS} onNavigate={onNavigate} />
       </nav>
       <JobsIndicator onNavigate={onNavigate} />
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 border-t pt-4">
         <ServiceStatus className="min-w-0 flex-1" />
         <ThemeToggle />
       </div>

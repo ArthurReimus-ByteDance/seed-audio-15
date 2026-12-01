@@ -2,6 +2,7 @@ import "server-only";
 import axios, { isAxiosError, isCancel } from "axios";
 import { upstreamResponseSchema, type GenerateResult } from "@/lib/seed-audio/schemas";
 import type { UpstreamPayload } from "@/lib/seed-audio/payload";
+import { normalizeArtifacts } from "@/lib/seed-audio/artifacts";
 
 const REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
 
@@ -18,10 +19,10 @@ export class UpstreamError extends Error {
 export function describeUpstreamFailure(status: number, data: unknown): string {
   const detail = extractDetail(data);
   if (status === 401 || status === 403) {
-    return `Seed Audio rejected the API key (${status}). Check SEED_AUDIO_API_KEY; early-access keys expire after the official release.${detail ? ` Details: ${detail}` : ""}`;
+    return `Seed Audio rejected the API key or model access (${status}). Check ARK_API_KEY (preferred) or SEED_AUDIO_API_KEY (legacy fallback), and confirm the key has access to the configured model on ModelArk.${detail ? ` Details: ${detail}` : ""}`;
   }
   if (status === 429) {
-    return `Rate or concurrency limit reached (2 concurrent requests per API key). Wait for a running job to finish and retry.${detail ? ` Details: ${detail}` : ""}`;
+    return `Rate limit reached. Wait for a running job to finish and retry.${detail ? ` Details: ${detail}` : ""}`;
   }
   if (status === 413) return "The request is too large (the limit is 64 MB). Use public URLs instead of uploaded files.";
   if (detail && /violates policy/i.test(detail)) {
@@ -31,7 +32,7 @@ export function describeUpstreamFailure(status: number, data: unknown): string {
     return `A referenced file or speaker could not be found. Check that speaker IDs exist and that public URLs are reachable and not expired.${detail ? ` Details: ${detail}` : ""}`;
   }
   if (detail && /not fully specified/i.test(detail)) {
-    return `The prompt must contain the exact words to speak, in quotes. Music-only, effects-only and "reproduce the video's lines" prompts are not supported during early access. Details: ${detail}`;
+    return `The prompt must contain the exact words to speak, in quotes. Music-only, effects-only and "reproduce the video's lines" prompts are not supported. Details: ${detail}`;
   }
   return detail ?? "Seed Audio rejected the request";
 }
@@ -69,6 +70,7 @@ export async function callSeedAudio(
     }
     const { id, model, created, content, output_format, usage } = parsed.data;
     const audios = content.audios.map((audio) => ({ ...audio, url: toProxyUrl(audio.url) }));
+    const outputs = normalizeArtifacts(content, toProxyUrl, payload.include);
     return {
       id: id ?? null,
       model: model ?? null,
@@ -76,7 +78,9 @@ export async function callSeedAudio(
       outputFormat: output_format ?? "wav",
       usage: usage ?? null,
       audios,
-      raw: { ...(response.data as Record<string, unknown>), content: { ...content, audios } },
+      artifacts: outputs.artifacts,
+      warnings: outputs.warnings,
+      raw: { ...(response.data as Record<string, unknown>), content: { ...outputs.content, audios } },
     };
   } catch (error) {
     if (error instanceof UpstreamError) throw error;

@@ -1,4 +1,5 @@
 import type { AudioConfig, GenerateRequest } from "./schemas";
+import type { DialogueEnhancement, OutputInclude } from "./constants";
 
 type ContentItem =
   | { type: "text"; text: string }
@@ -11,9 +12,12 @@ export type UpstreamPayload = {
   content: ContentItem[];
   output_format?: string;
   audio_config?: Record<string, number>;
+  include?: OutputInclude[];
   dubbing_config?: {
     target_language: string;
     glossaries?: { source: string; target: string }[];
+    custom_subtitle?: { format: "srt"; url: string };
+    dialogue_enhancement?: DialogueEnhancement;
   };
 };
 
@@ -57,10 +61,13 @@ export function buildUpstreamPayload(model: string, request: GenerateRequest): U
   if (request.config.outputFormat) payload.output_format = request.config.outputFormat;
   const audioConfig = toAudioConfig(request.config);
   if (audioConfig) payload.audio_config = audioConfig;
+  if (request.include?.length) payload.include = [...new Set(request.include)];
   if (request.mode === "video-translation") {
     payload.dubbing_config = {
       target_language: request.targetLanguage,
       ...(request.glossaries.length > 0 ? { glossaries: request.glossaries } : {}),
+      ...(request.customSubtitle ? { custom_subtitle: request.customSubtitle } : {}),
+      ...(request.dialogueEnhancement ? { dialogue_enhancement: request.dialogueEnhancement } : {}),
     };
   }
   return payload;

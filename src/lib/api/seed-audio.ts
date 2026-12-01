@@ -4,13 +4,16 @@ import {
   statusSchema,
   type GenerateRequestInput,
   type GenerateResult,
+  type GeneratedArtifact,
   type ServiceStatus,
 } from "@/lib/seed-audio/schemas";
 import { http, RequestCancelled } from "./http";
+import { artifactLabel } from "@/lib/seed-audio/artifacts";
 
 export type GeneratedTrack = GenerateResult["audios"][number] & { blob: Blob };
 
-export type GeneratedRun = Omit<GenerateResult, "audios"> & { tracks: GeneratedTrack[] };
+export type DownloadedArtifact = GeneratedArtifact & { blob?: Blob };
+export type GeneratedRun = Omit<GenerateResult, "audios" | "artifacts"> & { tracks: GeneratedTrack[]; artifacts?: DownloadedArtifact[] };
 
 export async function fetchStatus(): Promise<ServiceStatus> {
   const { data } = await http.get("/status");
@@ -29,7 +32,17 @@ export async function generateAudio(request: GenerateRequestInput, signal?: Abor
     const tracks = await Promise.all(
       result.audios.map(async (audio) => ({ ...audio, blob: await fetchAudioBlob(audio.url, signal) })),
     );
-    return { id: result.id, model: result.model, created: result.created, outputFormat: result.outputFormat, usage: result.usage, raw: result.raw, tracks };
+    const warnings = [...(result.warnings ?? [])];
+    const artifacts = await Promise.all((result.artifacts ?? []).map(async (artifact): Promise<DownloadedArtifact> => {
+      try {
+        return { ...artifact, blob: await fetchAudioBlob(artifact.url, signal) };
+      } catch (error) {
+        if (isCancel(error) || signal?.aborted) throw new RequestCancelled();
+        warnings.push(`${artifactLabel(artifact)} could not be downloaded or saved. Retry the download before the link expires.`);
+        return artifact;
+      }
+    }));
+    return { id: result.id, model: result.model, created: result.created, outputFormat: result.outputFormat, usage: result.usage, raw: result.raw, tracks, artifacts, warnings };
   } catch (error) {
     if (isCancel(error)) throw new RequestCancelled();
     throw error;

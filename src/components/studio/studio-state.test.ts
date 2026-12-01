@@ -228,6 +228,40 @@ describe("dubbed video option", () => {
   });
 });
 
+describe("custom SRT dubbing", () => {
+  const dub = { videoSource: "https://x.test/source.mp4", targetLanguage: "fr" };
+
+  it("maps a trimmed SRT URL and preserves output choices", () => {
+    const result = validateStudioForm("video-translation", form({
+      ...dub, customSubtitleUrl: " https://x.test/target.srt ", dialogueEnhancement: "medium",
+      include: ["subtitles.srt", "subtitles_source.srt"],
+    }), {});
+    expect(result).toMatchObject({
+      ok: true,
+      request: {
+        customSubtitle: { format: "srt", url: "https://x.test/target.srt" },
+        dialogueEnhancement: "medium",
+        include: ["subtitles.srt", "subtitles_source.srt"],
+      },
+    });
+  });
+
+  it("omits cleared SRT inputs and allows ordinary translation", () => {
+    const result = validateStudioForm("video-translation", form({ ...dub, customSubtitleUrl: "  " }), {});
+    expect(result.ok).toBe(true);
+    if (result.ok && result.request.mode === "video-translation") expect(result.request.customSubtitle).toBeUndefined();
+  });
+
+  it("shows invalid URLs and glossary conflicts at the SRT field", () => {
+    expect(validateStudioForm("video-translation", form({ ...dub, customSubtitleUrl: "subtitles.srt" }), {})).toMatchObject({
+      ok: false, errors: { customSubtitle: expect.any(String) },
+    });
+    expect(validateStudioForm("video-translation", form({
+      ...dub, customSubtitleUrl: "https://x.test/target.srt", glossaries: [{ id: "one", source: "Hello", target: "Bonjour" }],
+    }), {})).toMatchObject({ ok: false, errors: { customSubtitle: expect.stringContaining("cannot be used together") } });
+  });
+});
+
 describe("platform upload limit", () => {
   const vercel = { maxRequestBytes: Math.floor(4.5 * 1024 * 1024) };
   const upload = (id: string, chars: number) => ({ ...clip(id, `data:audio/wav;base64,${"A".repeat(chars)}`), origin: "file" as const });

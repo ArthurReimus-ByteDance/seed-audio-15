@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  DIALOGUE_ENHANCEMENTS,
   IMAGE_FORMATS,
   INLINE_AUDIO_FORMATS,
   MAX_GLOSSARY_ENTRIES,
@@ -9,6 +10,7 @@ import {
   MAX_REFERENCE_AUDIOS,
   OGG_OPUS_SAMPLE_RATE,
   OUTPUT_FORMATS,
+  OUTPUT_INCLUDES,
   RATE_LIMITS,
   SAMPLE_RATES,
   TRANSLATION_LANGUAGES,
@@ -70,15 +72,16 @@ const promptSchema = z
   .max(MAX_PROMPT_LENGTH, `Prompt must be at most ${MAX_PROMPT_LENGTH} characters`);
 
 const config = audioConfigSchema.default({});
+const include = z.array(z.enum(OUTPUT_INCLUDES)).max(OUTPUT_INCLUDES.length).optional();
 
-
-const textToAudioSchema = z.object({ mode: z.literal("text-to-audio"), prompt: promptSchema, referenceImage: imageSourceSchema.optional(), config });
+const textToAudioSchema = z.object({ mode: z.literal("text-to-audio"), prompt: promptSchema, referenceImage: imageSourceSchema.optional(), config, include });
 
 const referenceVoiceSchema = z.object({
   mode: z.literal("reference-voice"),
   prompt: promptSchema,
   referenceAudios: z.array(audioSourceSchema).min(1, "Add at least one reference clip").max(MAX_REFERENCE_AUDIOS),
   config,
+  include,
 });
 
 const videoToAudioSchema = z.object({
@@ -87,6 +90,7 @@ const videoToAudioSchema = z.object({
   referenceVideo: videoSourceSchema,
   referenceAudios: z.array(audioSourceSchema).max(MAX_REFERENCE_AUDIOS).default([]),
   config,
+  include,
 });
 
 const glossarySchema = z.object({
@@ -99,7 +103,17 @@ const videoTranslationSchema = z.object({
   video: videoSourceSchema,
   targetLanguage: z.enum(LANGUAGE_CODES, { error: "Choose a target language" }),
   glossaries: z.array(glossarySchema).max(MAX_GLOSSARY_ENTRIES).default([]),
+  customSubtitle: z.object({
+    format: z.literal("srt"),
+    url: z.string().trim().pipe(z.httpUrl()).refine((value) => {
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return !url.username && !url.password;
+    }, "Use a public SRT URL without embedded credentials"),
+  }).optional(),
+  dialogueEnhancement: z.enum(DIALOGUE_ENHANCEMENTS).optional(),
   config,
+  include,
 });
 
 const stemSeparationSchema = z.object({
@@ -107,6 +121,7 @@ const stemSeparationSchema = z.object({
   prompt: promptSchema,
   audio: audioSourceSchema,
   config,
+  include,
 });
 
 export const generateRequestSchema = z.discriminatedUnion("mode", [
@@ -115,7 +130,18 @@ export const generateRequestSchema = z.discriminatedUnion("mode", [
   videoToAudioSchema,
   videoTranslationSchema,
   stemSeparationSchema,
-]);
+]).superRefine((request, context) => {
+  if (request.mode === "video-translation" && request.customSubtitle && request.glossaries.length > 0) {
+    context.addIssue({ code: "custom", path: ["customSubtitle"], message: "Custom SRT and glossary terms cannot be used together" });
+  }
+  for (const output of request.include ?? []) {
+    if (request.mode === "stem-separation" ||
+      (output === "video_url" && request.mode !== "video-translation" && request.mode !== "video-to-audio") ||
+      (output.startsWith("subtitles_source.") && request.mode !== "video-translation")) {
+      context.addIssue({ code: "custom", path: ["include"], message: "This output is not available for the selected mode" });
+    }
+  }
+});
 
 export type AudioConfig = z.infer<typeof audioConfigSchema>;
 export type GenerateRequest = z.infer<typeof generateRequestSchema>;
@@ -127,11 +153,18 @@ export const generatedAudioSchema = z.object({
   description: z.string().optional(),
 });
 
+export const generatedArtifactSchema = z.object({
+  kind: z.enum(["video", "subtitles", "subtitles_source"]),
+  format: z.enum(["mp4", "srt", "jsonl"]),
+  url: z.string().min(1),
+});
+export type GeneratedArtifact = z.infer<typeof generatedArtifactSchema>;
+
 export const upstreamResponseSchema = z.object({
   id: z.string().optional(),
   model: z.string().optional(),
   created: z.number().optional(),
-  content: z.object({ audios: z.array(generatedAudioSchema).min(1) }),
+  content: z.object({ audios: z.array(generatedAudioSchema).min(1) }).passthrough(),
   output_format: z.string().optional(),
   usage: z.record(z.string(), z.unknown()).optional(),
 });
@@ -143,6 +176,8 @@ export const generateResultSchema = z.object({
   outputFormat: z.string(),
   usage: z.record(z.string(), z.unknown()).nullable(),
   audios: z.array(generatedAudioSchema).min(1),
+  artifacts: z.array(generatedArtifactSchema).optional(),
+  warnings: z.array(z.string()).optional(),
   raw: z.record(z.string(), z.unknown()),
 });
 

@@ -35,12 +35,12 @@ export function PromptEditor({ label, placeholder, value, error, disabled, speec
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor="prompt" className="text-sm font-medium">
+    <div className="space-y-3">
+      <div className="space-y-3">
+        <Label htmlFor="prompt" className="text-sm font-semibold">
           {label}
         </Label>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border/70 bg-muted/35 p-1">
           <Button type="button" variant="ghost" size="sm" onClick={onOpenLibrary}>
             <LibraryBig /> Examples
           </Button>
@@ -70,9 +70,9 @@ export function PromptEditor({ label, placeholder, value, error, disabled, speec
         onKeyDown={handleKeyDown}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? "prompt-error" : undefined}
-        className="min-h-56 resize-y text-[15px] leading-relaxed"
+        className="min-h-64 resize-y p-4 text-[15px] leading-7 sm:p-5"
       />
-      <div className="flex items-start justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-start justify-between gap-2 text-[11px]">
         <p id="prompt-error" className={cn("text-destructive", !error && "invisible")} role={error ? "alert" : undefined}>
           {error ?? "No error"}
         </p>

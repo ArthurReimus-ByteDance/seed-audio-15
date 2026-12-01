@@ -69,7 +69,7 @@ export const MODE_DEFINITIONS: Record<StudioMode, ModeDefinition> = {
     id: "video-translation",
     title: "Video Dubbing",
     navLabel: "Video Dubbing",
-    description: "Translate and dub a source video into 30 languages. Dubbing accepts no text prompt.",
+    description: "Translate and dub a source video into 30 languages, or use your own target-language SRT. Dubbing accepts no text prompt.",
     promptLabel: "",
     promptPlaceholder: "",
     usesPrompt: false,

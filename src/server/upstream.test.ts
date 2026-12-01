@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { describeUpstreamFailure } from "./upstream";
 
 describe("describeUpstreamFailure", () => {
-  it("explains rejected keys and mentions the early-access expiry", () => {
-    expect(describeUpstreamFailure(401, { error: { message: "bad key" } })).toMatch(/API key[\s\S]*expire[\s\S]*bad key/);
+  it("explains rejected ModelArk keys", () => {
+    expect(describeUpstreamFailure(401, { error: { message: "bad key" } })).toMatch(/API key[\s\S]*ARK_API_KEY[\s\S]*bad key/);
     expect(describeUpstreamFailure(403, undefined)).toMatch(/API key/);
   });
 
-  it("explains concurrency limits", () => {
-    expect(describeUpstreamFailure(429, "slow down")).toMatch(/concurrent requests per API key[\s\S]*slow down/);
+  it("explains rate limiting without assuming account quotas", () => {
+    expect(describeUpstreamFailure(429, "slow down")).toMatch(/Rate limit reached[\s\S]*slow down/);
   });
 
   it("explains oversized requests", () => {

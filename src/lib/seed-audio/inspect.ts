@@ -14,14 +14,14 @@ export function previewPayload<T extends { model: string }>(payload: T): T {
 }
 
 export function toCurl(payload: { model: string }): string {
-  const body = JSON.stringify({ ...(redactInline(payload) as object), model: MODEL_PLACEHOLDER }, null, 2).replace(`"${MODEL_PLACEHOLDER}"`, `"${MODEL_PLACEHOLDER}"`);
-  const escaped = body.replace(/'/g, "'\\''");
+  const body = JSON.stringify(previewPayload(payload), null, 2);
   return [
-    `curl --location "$SEED_AUDIO_ENDPOINT" \\`,
+    `node -e 'const payload = JSON.parse(require("node:fs").readFileSync(0, "utf8")); payload.model = process.env.SEED_AUDIO_MODEL?.trim() || "dola-seed-audio-1-5-261128"; process.stdout.write(JSON.stringify(payload));' <<'JSON' | \\`,
+    `curl --location "\${SEED_AUDIO_ENDPOINT:-https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations}" \\`,
     `  --header 'Content-Type: application/json' \\`,
-    `  --header "Authorization: Bearer $SEED_AUDIO_API_KEY" \\`,
-    `  --data-binary @- <<JSON`,
-    escaped,
+    `  --header "Authorization: Bearer $(node -p 'process.env.ARK_API_KEY?.trim() || process.env.SEED_AUDIO_API_KEY?.trim() || ""')" \\`,
+    `  --data-binary @-`,
+    body,
     `JSON`,
   ].join("\n");
 }

@@ -150,6 +150,21 @@ describe("dubbed video", () => {
 
   beforeEach(() => generateAudio.mockImplementation(async () => run()));
 
+  it("uses a downloaded API video instead of running ffmpeg again", async () => {
+    generateAudio.mockResolvedValue({ ...run(), artifacts: [{ kind: "video", format: "mp4", url: "/video", blob: new Blob(["mp4"]) }] });
+    await submitDub(true);
+    expect(muxDubbedVideo).not.toHaveBeenCalled();
+  });
+
+  it("can fall back to ffmpeg when the API video download failed", async () => {
+    generateAudio.mockResolvedValue({ ...run(), artifacts: [{ kind: "video", format: "mp4", url: "/expired-video" }] });
+    muxDubbedVideo.mockResolvedValue(new Blob(["mp4"]));
+    await submitDub(true);
+    await settle();
+    expect(muxDubbedVideo).toHaveBeenCalledTimes(1);
+    expect(mux()?.status).toBe("done");
+  });
+
   it("combines the dub with the original video automatically when asked", async () => {
     muxDubbedVideo.mockResolvedValue(new Blob(["mp4-bytes"], { type: "video/mp4" }));
     await submitDub(true);

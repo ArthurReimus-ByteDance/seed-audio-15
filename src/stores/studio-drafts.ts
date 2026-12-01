@@ -1,12 +1,16 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { StudioMode } from "@/lib/seed-audio/modes";
+import type { DialogueEnhancement, OutputInclude } from "@/lib/seed-audio/constants";
 
 export type StudioDraft = {
   prompt: string;
   videoSource: string;
   targetLanguage: string;
   glossaries: { id: string; source: string; target: string }[];
+  customSubtitleUrl?: string;
+  dialogueEnhancement?: DialogueEnhancement;
+  include?: OutputInclude[];
   muxVideo: boolean;
   takes: number;
 };

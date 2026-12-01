@@ -17,18 +17,19 @@ import { MODE_DEFINITIONS } from "@/lib/seed-audio/modes";
 import { buildUpstreamPayload } from "@/lib/seed-audio/payload";
 import { toCurl } from "@/lib/seed-audio/inspect";
 import { useJobsStore, type Job } from "@/stores/jobs";
+import { ArtifactDownloads } from "./artifact-downloads";
 
 export function EmptyResults() {
   return (
-    <Card className="border-dashed bg-muted/30 shadow-none">
-      <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-        <div className="flex h-10 items-end gap-1" aria-hidden>
+    <Card className="border-dashed bg-card/50 shadow-none">
+      <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+        <div className="mb-1 flex h-10 items-center gap-1.5" aria-hidden>
           {[40, 70, 100, 60, 85, 45, 75, 35].map((height, index) => (
-            <span key={index} className="w-1 rounded-full bg-muted-foreground/30" style={{ height: `${height}%` }} />
+            <span key={index} className="w-1 rounded-full bg-brand/30" style={{ height: `${height}%` }} />
           ))}
         </div>
         <p className="text-sm font-medium">Your generations will appear here</p>
-        <p className="max-w-sm text-xs text-muted-foreground">You can start several at once and keep working. Everything is also saved to History in this browser.</p>
+        <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">Create your first take, then listen, compare, and download. Your audio is saved in History.</p>
       </CardContent>
     </Card>
   );
@@ -154,7 +155,7 @@ function DubbedVideo({ job }: { job: Job }) {
   const cancel = useJobsStore((state) => state.cancelDubbedVideo);
   const ffmpeg = useServiceStatus().data?.ffmpeg;
   const result = job.result;
-  if (!result || job.request.mode !== "video-translation") return null;
+  if (!result || job.request.mode !== "video-translation" || result.run.artifacts?.some((artifact) => artifact.kind === "video" && artifact.blob)) return null;
   const mux = result.mux;
   const rawPcm = result.run.outputFormat === "pcm";
   const language = job.request.targetLanguage;
@@ -259,6 +260,9 @@ function SucceededCard({ job, onReuse }: { job: Job; onReuse: (job: Job) => void
             />
           ))}
         </div>
+        <ArtifactDownloads artifacts={result.run.artifacts} />
+        {result.run.warnings?.map((warning) => <p key={warning} className="text-xs text-warning" role="alert">{warning}</p>)}
+        {!result.savedToHistory ? <p className="text-xs text-warning" role="alert">This result could not be saved to browser history. Download it before leaving.</p> : null}
         <DubbedVideo job={job} />
         <Button type="button" variant="ghost" size="xs" onClick={() => setShowDetails((value) => !value)} aria-expanded={showDetails}>
           <Terminal /> Details {showDetails ? <ChevronUp /> : <ChevronDown />}
