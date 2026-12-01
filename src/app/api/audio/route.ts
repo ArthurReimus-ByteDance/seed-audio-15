@@ -13,15 +13,15 @@ export async function GET(request: NextRequest) {
     hostSuffixes: env.audioHostSuffixes,
     allowLocalhost: process.env.NODE_ENV !== "production",
   });
-  if (!url) return NextResponse.json({ error: "Audio host is not allowed" }, { status: 400 });
+  if (!url) return NextResponse.json({ error: "Output host is not allowed" }, { status: 400 });
 
   const range = request.headers.get("range");
   const upstream = await fetch(url, { redirect: "manual", headers: range ? { range } : undefined }).catch(() => null);
   if (!upstream || !upstream.body || (!upstream.ok && upstream.status !== 206)) {
-    return NextResponse.json({ error: "Could not fetch the generated audio" }, { status: 502 });
+    return NextResponse.json({ error: "Could not fetch the generated output" }, { status: 502 });
   }
 
-  const headers = new Headers({ "cache-control": "private, max-age=3600" });
+  const headers = new Headers({ "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
   for (const name of FORWARDED_HEADERS) {
     const value = upstream.headers.get(name);
     if (value) headers.set(name, value);

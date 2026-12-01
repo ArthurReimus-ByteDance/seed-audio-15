@@ -21,8 +21,8 @@ export function PromptCard({ entry, actions, showModes = true }: { entry: Prompt
   };
 
   return (
-    <Card className="gap-3 py-4">
-      <CardContent className="flex h-full flex-col gap-3 px-4">
+    <Card className="gap-4 py-5 transition-shadow hover:shadow-md">
+      <CardContent className="flex h-full flex-col gap-4 px-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary">{entry.category}</Badge>
           {showModes ? entry.modes.map((mode) => (
@@ -37,11 +37,11 @@ export function PromptCard({ entry, actions, showModes = true }: { entry: Prompt
           ) : null}
         </div>
         <div>
-          <h3 className="text-sm font-semibold">{entry.title}</h3>
-          <p className="text-xs text-muted-foreground">{entry.description}</p>
+          <h3 className="text-[15px] font-semibold tracking-tight">{entry.title}</h3>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{entry.description}</p>
         </div>
-        <p className="line-clamp-4 rounded-lg bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-line text-muted-foreground">{entry.prompt}</p>
-        <div className="mt-auto flex items-center justify-end gap-2">
+        <p className="line-clamp-4 rounded-xl border border-border/60 bg-background/70 p-3.5 font-mono text-[11px] leading-relaxed whitespace-pre-line text-muted-foreground">{entry.prompt}</p>
+        <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-3">
           <Button type="button" variant="ghost" size="sm" onClick={() => void copy()}>
             {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
           </Button>

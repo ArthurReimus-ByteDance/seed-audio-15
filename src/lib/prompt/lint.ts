@@ -189,7 +189,7 @@ export function lintPrompt(prompt: string, context: LintContext): LintIssue[] {
     issues.push({
       id: "no-speech-text",
       severity: "warning",
-      message: "No spoken line found. The early-access API rejects prompts without the exact words to speak (music-only, effects-only and \"reproduce the video's lines\" prompts all fail). Put the line in quotes.",
+      message: "No spoken line found. The API requires the exact words to speak, not music-only, effects-only or \"reproduce the video's lines\" prompts. Put the line in quotes.",
     });
   }
 

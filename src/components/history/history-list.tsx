@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { WaveformPlayer } from "@/components/audio/waveform-player";
+import { StoredArtifact } from "@/components/studio/artifact-downloads";
 import { MODE_HREFS } from "@/components/layout/nav-items";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,9 @@ function HistoryCard({ entry, onDelete }: { entry: HistoryEntry; onDelete: (id: 
             {entry.tracks.map((track, index) => (
               <StoredTrack key={track.key} track={track} entry={entry} index={index} />
             ))}
+            <div className="flex flex-wrap gap-2">
+              {entry.artifacts?.map((artifact) => <StoredArtifact key={artifact.key} artifact={artifact} />)}
+            </div>
           </div>
         ) : null}
       </CardContent>

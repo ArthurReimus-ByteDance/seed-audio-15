@@ -99,7 +99,7 @@ export const useJobsStore = create<JobsState>()((set, get) => {
           action: navigate ? { label: "View", onClick: () => navigate?.(MODE_HREFS[job.mode]) } : undefined,
         });
       }
-      if (job.autoMux && job.mode === "video-translation") void get().createDubbedVideo(job.id);
+      if (job.autoMux && job.mode === "video-translation" && !run.artifacts?.some((artifact) => artifact.kind === "video" && artifact.blob)) void get().createDubbedVideo(job.id);
     } catch (error) {
       if (error instanceof RequestCancelled) {
         patch(job.id, { status: "cancelled", finishedAt: Date.now() });

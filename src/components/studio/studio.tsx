@@ -5,7 +5,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from "sonner";
 import { MODE_ICONS } from "@/components/layout/nav-items";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,6 +27,7 @@ import { PromptPicker } from "./prompt-picker";
 import { PromptToolkit } from "./prompt-toolkit";
 import { ReferenceAudioField } from "./reference-audio-field";
 import { MuxOption } from "./mux-option";
+import { OutputOptions } from "./output-options";
 import { ReferenceImageField } from "./reference-image-field";
 import { RequestPreview } from "./request-preview";
 import { EmptyResults, JobCard } from "./run-results";
@@ -44,7 +44,7 @@ function StudioSkeleton() {
   return (
     <div className="space-y-8">
       <Skeleton className="h-14 w-72" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <Skeleton className="h-96 w-full rounded-xl" />
         <Skeleton className="h-96 w-full rounded-xl" />
       </div>
@@ -66,6 +66,9 @@ function initialForm(mode: StudioMode): StudioFormState {
     videoSource: saved.videoSource,
     targetLanguage: saved.targetLanguage,
     glossaries: saved.glossaries,
+    customSubtitleUrl: saved.customSubtitleUrl ?? "",
+    dialogueEnhancement: saved.dialogueEnhancement ?? "off",
+    include: saved.include ?? (mode === "video-translation" ? ["subtitles.srt", "subtitles_source.srt"] : mode === "video-to-audio" ? ["subtitles.srt"] : []),
     muxVideo: saved.muxVideo ?? false,
     takes: saved.takes,
   };
@@ -120,6 +123,9 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
           videoSource: form.videoSource,
           targetLanguage: form.targetLanguage,
           glossaries: form.glossaries,
+          customSubtitleUrl: form.customSubtitleUrl,
+          dialogueEnhancement: form.dialogueEnhancement,
+          include: form.include,
           muxVideo: form.muxVideo,
           takes: form.takes,
         }),
@@ -181,6 +187,14 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
   const reuse = (job: Job) => {
     const request = job.request;
     if (request.mode !== "video-translation") patchForm({ prompt: request.prompt });
+    else patchForm({
+      videoSource: request.video,
+      targetLanguage: request.targetLanguage,
+      glossaries: request.glossaries.map((row) => ({ ...row, id: crypto.randomUUID() })),
+      customSubtitleUrl: request.customSubtitle?.url ?? "",
+      dialogueEnhancement: request.dialogueEnhancement ?? "off",
+    });
+    patchForm({ include: request.include ?? [] });
     setConfig(request.config);
     window.scrollTo({ top: 0, behavior: "smooth" });
     toast.success("Settings restored");
@@ -189,24 +203,20 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
   const handleConfigChange = (next: AudioConfig) => setConfig(next);
 
   const notConfigured = status.data?.configured === false;
-  const maxConcurrency = status.data?.maxConcurrency ?? 2;
   const clipCount = form.referenceAudios.length;
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex items-start gap-4">
         <div className="flex items-start gap-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-            <Icon className="size-5" />
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-brand/15 bg-card text-brand shadow-[var(--shadow-panel)]">
+            <Icon className="size-5" strokeWidth={1.7} />
           </span>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{definition.title}</h1>
-            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{definition.description}</p>
+            <h1 className="text-2xl font-semibold tracking-[-0.035em] sm:text-3xl">{definition.title}</h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{definition.description}</p>
           </div>
         </div>
-        <Badge variant="outline" className="self-start">
-          Seed Audio 1.5
-        </Badge>
       </header>
 
       {notConfigured ? (
@@ -214,15 +224,15 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
           <CircleAlert />
           <AlertTitle>The server is not configured</AlertTitle>
           <AlertDescription>
-            Add SEED_AUDIO_API_KEY and SEED_AUDIO_MODEL to <code className="font-mono text-xs">.env.local</code> and restart the server.
+            Add your ModelArk key as ARK_API_KEY to <code className="font-mono text-xs">.env.local</code> and restart the server.
           </AlertDescription>
         </Alert>
       ) : null}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-6">
           <Card>
-            <CardContent className="space-y-6">
+            <CardContent className="space-y-7">
               {definition.usesPrompt ? (
                 <div className="space-y-3">
                   <PromptEditor
@@ -281,13 +291,21 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
                 <TranslationFields
                   targetLanguage={form.targetLanguage}
                   glossaries={form.glossaries}
+                  customSubtitleUrl={form.customSubtitleUrl}
+                  dialogueEnhancement={form.dialogueEnhancement}
+                  subtitleError={errors.customSubtitle}
+                  enhancementError={errors.dialogueEnhancement}
                   targetError={errors.targetLanguage}
                   glossaryError={errors.glossaries}
                   glossaryRowErrors={errors.glossaryRows}
                   onTargetChange={(targetLanguage) => patchForm({ targetLanguage })}
                   onGlossariesChange={(glossaries) => patchForm({ glossaries })}
+                  onSubtitleChange={(customSubtitleUrl) => patchForm({ customSubtitleUrl })}
+                  onEnhancementChange={(dialogueEnhancement) => patchForm({ dialogueEnhancement })}
                 />
               ) : null}
+
+              <OutputOptions mode={mode} value={form.include} error={errors.include} onChange={(include) => patchForm({ include })} />
 
               {mode === "video-translation" ? (
                 <MuxOption checked={form.muxVideo} available={status.data?.ffmpeg} error={errors.mux} onChange={(muxVideo) => patchForm({ muxVideo })} />
@@ -300,12 +318,12 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
                 {developerOpen ? <RequestPreview request={previewRequest} /> : null}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-5">
+                <p className="max-w-52 text-[11px] leading-relaxed text-muted-foreground">
                   {definition.usesPrompt ? "Press Ctrl/Cmd + Enter to generate. " : ""}
-                  {runningCount > 0 ? `${runningCount} running; the server runs ${maxConcurrency} at a time and queues the rest.` : `The API key allows ${maxConcurrency} concurrent requests.`}
+                  {runningCount > 0 ? `${runningCount} running.` : ""}
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Select value={String(form.takes)} onValueChange={(value) => patchForm({ takes: Number(value) })}>
                     <SelectTrigger size="sm" className="w-28" aria-label="Number of takes">
                       <SelectValue />
@@ -318,7 +336,7 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
                       ))}
                     </SelectContent>
                   </Select>
-                  <Button type="button" size="lg" className="min-w-36 rounded-full px-5" onClick={submit} disabled={notConfigured}>
+                  <Button type="button" size="lg" className="min-w-36 rounded-xl px-5" onClick={submit} disabled={notConfigured}>
                     <Sparkles />
                     {form.takes > 1 ? `Generate ${form.takes} takes` : "Generate"}
                   </Button>
@@ -328,13 +346,14 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
           </Card>
 
           <section className="space-y-4" aria-live="polite">
-            {finishedCount > 1 ? (
-              <div className="flex justify-end">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold tracking-tight">Your results</h2>
+              {finishedCount > 1 ? (
                 <Button type="button" variant="ghost" size="xs" onClick={() => dismissFinished(mode)}>
                   Clear finished ({finishedCount})
                 </Button>
-              </div>
-            ) : null}
+              ) : <span className="text-[11px] text-muted-foreground">Saved in this browser</span>}
+            </div>
             {jobs.map((job) => (
               <JobCard key={job.id} job={job} onReuse={reuse} />
             ))}
@@ -342,7 +361,7 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
           </section>
         </div>
 
-        <aside className="lg:sticky lg:top-8">
+        <aside className="xl:sticky xl:top-24">
           <Card>
             <CardContent>
               <AudioSettings config={config} error={errors.config} onChange={handleConfigChange} />

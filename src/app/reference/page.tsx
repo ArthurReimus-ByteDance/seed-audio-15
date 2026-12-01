@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card, CardContent } from "@/components/ui/card";
-import { OUTPUT_FORMATS, RATE_LIMITS, SAMPLE_RATES, TRANSLATION_LANGUAGES } from "@/lib/seed-audio/constants";
+import { MAX_SUBTITLE_SEGMENT_SECONDS, OUTPUT_FORMATS, OUTPUT_INCLUDES, RATE_LIMITS, SAMPLE_RATES, TRANSLATION_LANGUAGES } from "@/lib/seed-audio/constants";
 
 export const metadata: Metadata = { title: "API Reference" };
 
@@ -63,25 +62,11 @@ export default function Page() {
   return (
     <div className="space-y-10">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight">API Reference</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Everything this app knows about Seed Audio 1.5 early access, in one place. The studio enforces these rules for you.</p>
+        <h1 className="text-2xl font-semibold tracking-[-0.035em] sm:text-3xl">API Reference</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">Seed Audio 1.5 on ModelArk: inputs, output settings and subtitle workflows.</p>
       </header>
 
-      <Card className="border-warning/40 bg-warning/5">
-        <CardContent className="space-y-2 text-sm">
-          <p className="font-medium">Early access terms</p>
-          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-            <li>Tentative official release: Oct. 28. The early-access model is an intermediate version.</li>
-            <li>No public release or social media exposure. A leaked key is revoked and related posts must be removed.</li>
-            <li>Early-access API keys stop working after the official release. Activate Seed Audio 1.5 on ModelArk to get a permanent key.</li>
-            <li>Concurrency is 2 per API key. Pricing is free during early access.</li>
-            <li>Pure BGM, music or sound-effect generation is not supported during early access.</li>
-          </ul>
-        </CardContent>
-      </Card>
-
-      <Section title="Verified against the live API">
-        <p className="text-sm text-muted-foreground">Behaviour observed in real early-access calls on Oct. 9, 2026, including where it differs from the integration guide.</p>
+      <Section title="Integration notes">
         <Table
           head={["Topic", "Observed behaviour"]}
           rows={[
@@ -89,12 +74,11 @@ export default function Page() {
             ["Dubbing source language", "dubbing_config.source_language is rejected (\"must not be set\"). The source language is always auto-detected."],
             ["Reference clip length", "Enforced at 1.8-30.2 s per clip. This app applies the documented 2-30 s."],
             ["Content moderation", "Some harmless text is rejected with \"violates policy\" (for example a well-known pangram). Rephrase and retry."],
-            ["Response fields", "Generated speech returns only a url. Stem separation also returns type and description, and only the tracks the model found (two, not always three)."],
+            ["Response fields", "Audio tracks include a URL and optional type and description. Request subtitle and video files with include; available additional outputs appear beside the audio."],
             ["Usage", "final_duration_ms is the audio length. duration_ms is processing time for single tracks; for stems both are the combined length of all tracks."],
             ["Reference image", "Accepted with role reference_image, by URL or inline base64. Only one, and only with plain text prompts: combining it with audio_url or video_url returns 400. Its effect on the output is subtle and not characterised here."],
             ["Audio sources", "audio_url accepts only data:audio/*;base64, http(s):// and file:// URLs (and speaker://ID, which this app does not offer). tos:// and asset:// are rejected. Roles are reference_audio and separate_audio."],
             ["Unknown fields", "Unrecognised top-level request fields are ignored silently rather than rejected."],
-            ["Concurrency", "Five simultaneous short requests all succeeded, so the documented limit of 2 per key was not enforced at test time. This app still honours 2 by default (SEED_AUDIO_MAX_CONCURRENCY)."],
             ["Output controls", "Speed 100 halves the duration, speed -50 lengthens it by about 1.8x, volume changes the level, and sample rates and formats match the request."],
             ["Timing", "Short speech takes 5-8 s. Reference voice and dubbing take 15-25 s."],
           ]}
@@ -106,9 +90,9 @@ export default function Page() {
           head={["", "Details"]}
           rows={[
             ["Request", "POST https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations"],
-            ["Format", "application/json with a Bearer token"],
+            ["Format", "application/json with Authorization: Bearer $ARK_API_KEY. Activate the model in ModelArk first."],
             ["Style", "Synchronous. Long audio and video can take several minutes."],
-            ["Model", "An endpoint ID (ep-...) supplied by BytePlus"],
+            ["Model", "dola-seed-audio-1-5-261128"],
           ]}
         />
       </Section>
@@ -119,6 +103,21 @@ export default function Page() {
 
       <Section title="Input limits">
         <Table head={["Input", "Limits"]} rows={LIMITS} />
+      </Section>
+
+      <Section title="SRT dubbing and subtitle downloads">
+        <Table
+          head={["Option", "Details"]}
+          rows={[
+            ["Custom SRT", "Set dubbing_config.custom_subtitle to { format: \"srt\", url: \"https://...\" }. Supply a publicly accessible UTF-8 file in the selected target language. Translation is skipped."],
+            ["Subtitle timing", `Each segment must be no longer than ${MAX_SUBTITLE_SEGMENT_SECONDS} seconds. The service validates remote subtitle files.`],
+            ["Glossary", "custom_subtitle and glossaries are mutually exclusive. Remove all glossary terms when supplying SRT."],
+            ["Dialogue enhancement", "dubbing_config.dialogue_enhancement: off (default), low, medium or high."],
+            ["Additional outputs", OUTPUT_INCLUDES.join(", ")],
+            ["Source subtitles", "Available for Video Dubbing. Target and source files have separate download buttons."],
+            ["Storage", "Successfully downloaded subtitle and video files are saved in browser history alongside audio. Missing optional files produce a warning without discarding audio."],
+          ]}
+        />
       </Section>
 
       <Section title="Output options">

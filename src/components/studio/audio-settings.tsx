@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -39,9 +39,9 @@ export function AudioSettings({ config, error, disabled, onChange }: AudioSettin
   const dirty = Object.values(config).some((value) => value !== undefined);
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Output settings</h3>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between border-b pb-4">
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><SlidersHorizontal className="size-4 text-brand" /> Output settings</h2>
         <Button type="button" variant="ghost" size="xs" disabled={!dirty || disabled} onClick={() => onChange({})}>
           <RotateCcw /> Reset
         </Button>
@@ -118,10 +118,10 @@ export function AudioSettings({ config, error, disabled, onChange }: AudioSettin
         const { min, max, label } = RATE_LIMITS[key];
         const value = config[key] ?? 0;
         return (
-          <div key={key} className="space-y-3">
+          <div key={key} className="space-y-4">
             <div className="flex items-center justify-between">
               <Label htmlFor={key}>{label}</Label>
-              <span className="text-xs text-muted-foreground tabular-nums">{describeRate(key, value)}</span>
+              <span className="rounded-md bg-muted px-2 py-1 font-mono text-[11px] text-foreground tabular-nums">{describeRate(key, value)}</span>
             </div>
             <Slider
               id={key}
@@ -137,7 +137,7 @@ export function AudioSettings({ config, error, disabled, onChange }: AudioSettin
           </div>
         );
       })}
-      <p className="text-[11px] text-muted-foreground">Double-click a slider to reset it. Unchanged settings use the model defaults.</p>
+      <p className="border-t pt-4 text-[11px] leading-relaxed text-muted-foreground">Double-click a slider to reset it. Unchanged settings use the model defaults.</p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describeImageProblem } from "@/lib/image-files";
 import { lintPrompt } from "@/lib/prompt/lint";
-import { CLIP_SECONDS, MAX_REFERENCE_TOTAL_SECONDS } from "@/lib/seed-audio/constants";
+import { CLIP_SECONDS, MAX_REFERENCE_TOTAL_SECONDS, type DialogueEnhancement, type OutputInclude } from "@/lib/seed-audio/constants";
 import { MODE_DEFINITIONS, type StudioMode } from "@/lib/seed-audio/modes";
 import { describeSize, exceedsRequestLimit, MAX_REQUEST_BYTES } from "@/lib/seed-audio/size";
 import { generateRequestSchema, type AudioConfig, type GenerateRequest } from "@/lib/seed-audio/schemas";
@@ -34,6 +34,9 @@ export type StudioFormState = {
   videoSource: string;
   targetLanguage: string;
   glossaries: GlossaryRow[];
+  customSubtitleUrl: string;
+  dialogueEnhancement: DialogueEnhancement;
+  include: OutputInclude[];
   referenceImage: ReferenceImageItem | null;
   muxVideo: boolean;
   takes: number;
@@ -45,12 +48,15 @@ export const EMPTY_FORM: StudioFormState = {
   videoSource: "",
   targetLanguage: "",
   glossaries: [],
+  customSubtitleUrl: "",
+  dialogueEnhancement: "off",
+  include: [],
   referenceImage: null,
   muxVideo: false,
   takes: 1,
 };
 
-type TextField = "prompt" | "audios" | "video" | "targetLanguage" | "glossaries" | "config" | "image" | "mux";
+type TextField = "prompt" | "audios" | "video" | "targetLanguage" | "glossaries" | "config" | "image" | "mux" | "customSubtitle" | "dialogueEnhancement" | "include";
 
 export type FieldErrors = Partial<Record<TextField, string>> & {
   clips?: Record<string, string>;
@@ -82,6 +88,8 @@ function buildBase(mode: StudioMode, form: StudioFormState, config: AudioConfig)
         mode,
         video: form.videoSource,
         targetLanguage: form.targetLanguage,
+        customSubtitle: form.customSubtitleUrl.trim() ? { format: "srt", url: form.customSubtitleUrl.trim() } : undefined,
+        dialogueEnhancement: form.dialogueEnhancement,
         glossaries: form.glossaries
           .filter((row) => row.source.trim() || row.target.trim())
           .map(({ source, target }) => ({ source, target })),
@@ -106,6 +114,12 @@ function fieldFor(path: PropertyKey[]): TextField | null {
       return "targetLanguage";
     case "glossaries":
       return "glossaries";
+    case "customSubtitle":
+      return "customSubtitle";
+    case "dialogueEnhancement":
+      return "dialogueEnhancement";
+    case "include":
+      return "include";
     case "config":
       return "config";
     case "referenceImage":
@@ -166,7 +180,7 @@ function glossaryRowErrors(form: StudioFormState): FieldErrors["glossaryRows"] {
 
 export function validateStudioForm(mode: StudioMode, form: StudioFormState, config: AudioConfig, limits: FormLimits = { maxRequestBytes: MAX_REQUEST_BYTES }): ValidationResult {
   const errors: FieldErrors = {};
-  const parsed = generateRequestSchema.safeParse(buildBase(mode, form, config));
+  const parsed = generateRequestSchema.safeParse({ ...buildBase(mode, form, config), include: form.include });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const field = fieldFor(issue.path);

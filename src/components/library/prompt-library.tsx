@@ -103,8 +103,8 @@ export function PromptLibrary() {
             onClick={() => setCategory(item)}
             aria-pressed={category === item}
             className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              category === item ? "border-foreground bg-foreground text-background" : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+              "min-h-9 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
+              category === item ? "border-brand/30 bg-brand-soft text-brand" : "bg-card text-muted-foreground hover:border-brand/30 hover:text-foreground",
             )}
           >
             {item}

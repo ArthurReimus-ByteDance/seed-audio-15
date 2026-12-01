@@ -5,29 +5,41 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MAX_GLOSSARY_ENTRIES, TRANSLATION_LANGUAGES } from "@/lib/seed-audio/constants";
+import { DIALOGUE_ENHANCEMENTS, MAX_GLOSSARY_ENTRIES, MAX_SUBTITLE_SEGMENT_SECONDS, TRANSLATION_LANGUAGES, type DialogueEnhancement } from "@/lib/seed-audio/constants";
 import type { GlossaryRow } from "./studio-state";
 
 type TranslationFieldsProps = {
   targetLanguage: string;
   glossaries: GlossaryRow[];
+  customSubtitleUrl: string;
+  dialogueEnhancement: DialogueEnhancement;
+  subtitleError?: string;
+  enhancementError?: string;
   targetError?: string;
   glossaryError?: string;
   glossaryRowErrors?: Record<string, { source?: string; target?: string }>;
   disabled?: boolean;
   onTargetChange: (value: string) => void;
   onGlossariesChange: (rows: GlossaryRow[]) => void;
+  onSubtitleChange: (value: string) => void;
+  onEnhancementChange: (value: DialogueEnhancement) => void;
 };
 
 export function TranslationFields({
   targetLanguage,
   glossaries,
+  customSubtitleUrl,
+  dialogueEnhancement,
+  subtitleError,
+  enhancementError,
   targetError,
   glossaryError,
   glossaryRowErrors,
   disabled,
   onTargetChange,
   onGlossariesChange,
+  onSubtitleChange,
+  onEnhancementChange,
 }: TranslationFieldsProps) {
   const updateRow = (id: string, patch: Partial<GlossaryRow>) =>
     onGlossariesChange(glossaries.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -59,6 +71,37 @@ export function TranslationFields({
       </div>
 
       <div className="space-y-2">
+        <Label htmlFor="custom-subtitle">Target-language SRT URL (optional)</Label>
+        <Input
+          id="custom-subtitle"
+          type="url"
+          value={customSubtitleUrl}
+          onChange={(event) => onSubtitleChange(event.target.value)}
+          placeholder="https://your-host.example/target.srt"
+          disabled={disabled}
+          aria-invalid={Boolean(subtitleError)}
+          aria-describedby="custom-subtitle-help"
+        />
+        <p id="custom-subtitle-help" className="text-xs text-muted-foreground">
+          Skips translation and dubs your supplied subtitles. Use a publicly accessible UTF-8 SRT in the target language, with each segment no longer than {MAX_SUBTITLE_SEGMENT_SECONDS} seconds. The service validates the file. Cannot be combined with glossary terms.
+        </p>
+        {subtitleError ? <p className="text-xs text-destructive" role="alert">{subtitleError}</p> : null}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="dialogue-enhancement">Dialogue enhancement</Label>
+        <Select value={dialogueEnhancement} onValueChange={(value) => onEnhancementChange(value as DialogueEnhancement)} disabled={disabled}>
+          <SelectTrigger id="dialogue-enhancement" className="w-full" aria-invalid={Boolean(enhancementError)}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DIALOGUE_ENHANCEMENTS.map((level) => <SelectItem key={level} value={level}>{level[0].toUpperCase() + level.slice(1)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {enhancementError ? <p className="text-xs text-destructive" role="alert">{enhancementError}</p> : null}
+      </div>
+
+      <div className="space-y-2">
         <div className="flex items-end justify-between">
           <div>
             <Label>Glossary</Label>
@@ -68,7 +111,7 @@ export function TranslationFields({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled || glossaries.length >= MAX_GLOSSARY_ENTRIES}
+            disabled={disabled || Boolean(customSubtitleUrl.trim()) || glossaries.length >= MAX_GLOSSARY_ENTRIES}
             onClick={() => onGlossariesChange([...glossaries, { id: crypto.randomUUID(), source: "", target: "" }])}
           >
             <Plus /> Add term

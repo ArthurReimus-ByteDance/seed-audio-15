@@ -24,6 +24,11 @@ export const IMAGE_PIXELS = { min: 300, max: 6000 } as const;
 export const IMAGE_ASPECT = { min: 0.4, max: 2.5 } as const;
 export const MAX_PROMPT_LENGTH = 20000;
 export const MAX_GLOSSARY_ENTRIES = 50;
+export const MAX_SUBTITLE_SEGMENT_SECONDS = 15;
+export const DIALOGUE_ENHANCEMENTS = ["off", "low", "medium", "high"] as const;
+export type DialogueEnhancement = (typeof DIALOGUE_ENHANCEMENTS)[number];
+export const OUTPUT_INCLUDES = ["video_url", "subtitles.srt", "subtitles.jsonl", "subtitles_source.srt", "subtitles_source.jsonl"] as const;
+export type OutputInclude = (typeof OUTPUT_INCLUDES)[number];
 
 export const TRANSLATION_LANGUAGES = [
   { code: "zh", label: "Chinese" },

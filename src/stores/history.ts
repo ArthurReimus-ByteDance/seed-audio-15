@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { deleteBlobs } from "@/lib/storage/audio-blobs";
 import type { StudioMode } from "@/lib/seed-audio/modes";
-import type { AudioConfig } from "@/lib/seed-audio/schemas";
+import type { AudioConfig, GeneratedArtifact } from "@/lib/seed-audio/schemas";
 
 export const HISTORY_LIMIT = 40;
 
@@ -23,9 +23,12 @@ export type HistoryEntry = {
   detail?: string;
   config: AudioConfig;
   tracks: HistoryTrack[];
+  artifacts?: HistoryArtifact[];
   usage: Record<string, unknown> | null;
   meta?: { id: string | null; model: string | null; created: number | null; take?: string };
 };
+
+export type HistoryArtifact = Pick<GeneratedArtifact, "kind" | "format"> & { key: string; size: number };
 
 type HistoryState = {
   entries: HistoryEntry[];
@@ -35,7 +38,7 @@ type HistoryState = {
   clear: () => void;
 };
 
-const trackKeys = (entries: HistoryEntry[]) => entries.flatMap((entry) => entry.tracks.map((track) => track.key));
+const trackKeys = (entries: HistoryEntry[]) => entries.flatMap((entry) => [...entry.tracks, ...(entry.artifacts ?? [])].map((file) => file.key));
 
 export const useHistoryStore = create<HistoryState>()(
   persist(
