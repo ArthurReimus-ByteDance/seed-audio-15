@@ -17,7 +17,12 @@ vi.mock("@/server/upstream", async (original) => ({
 }));
 
 const local = { mode: "video-translation", video: { type: "upload" }, targetLanguage: "en" };
-const file = new File([new Uint8Array([0, 0, 0, 24]), "ftypisom", "video"], "source.mp4", { type: "video/mp4" });
+const file = new File([new Uint8Array([0, 0, 0, 16]), "ftypisom0000"], "source.mp4", { type: "video/mp4" });
+const movFile = new File([
+  new Uint8Array([0, 0, 0, 32]), "moov",
+  new Uint8Array([0, 0, 0, 12]), "mvhd", new Uint8Array(4),
+  new Uint8Array([0, 0, 0, 12]), "trak", new Uint8Array(4),
+], "source.mov", { type: "video/quicktime" });
 const multipart = (metadata: object = local, video: File = file) => {
   const form = new FormData();
   form.append("request", JSON.stringify(metadata));
@@ -61,6 +66,14 @@ describe("video generation route", () => {
     expect(vi.mocked(callSeedAudio).mock.calls[0][2].content).toContainEqual({
       type: "video_url", video_url: { url: "https://files.test/v.mp4?sig=temporary" }, role: "reference_video",
     });
+  });
+
+  it("accepts MOV without ftyp for both upload modes", async () => {
+    for (const metadata of [local, { mode: "video-to-audio", referenceVideo: { type: "upload" }, prompt: "Hello" }]) {
+      expect((await POST(multipart(metadata, movFile))).status).toBe(200);
+    }
+    expect(withUploadedVideo).toHaveBeenCalledTimes(2);
+    expect(callSeedAudio).toHaveBeenCalledTimes(2);
   });
 
   it("preserves JSON URL requests without calling Files API", async () => {

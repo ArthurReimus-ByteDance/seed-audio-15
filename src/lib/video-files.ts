@@ -9,9 +9,46 @@ export function describeVideoFileProblem(file: Pick<File, "name" | "size" | "typ
   return null;
 }
 
+const MAX_CONTAINER_ATOMS = 64;
+type ContainerAtom = { type: string; size: number; headerSize: number };
+
+async function readContainerAtom(file: Blob, offset: number, end: number): Promise<ContainerAtom | null> {
+  const bytes = new Uint8Array(await file.slice(offset, Math.min(offset + 16, end)).arrayBuffer());
+  if (bytes.length < 8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const declaredSize = view.getUint32(0);
+  const headerSize = declaredSize === 1 ? 16 : 8;
+  if (bytes.length < headerSize) return null;
+  const size = declaredSize === 1 ? view.getBigUint64(8) : BigInt(declaredSize || end - offset);
+  if (size < BigInt(headerSize) || size > BigInt(end - offset)) return null;
+  return { type: String.fromCharCode(...bytes.slice(4, 8)), size: Number(size), headerSize };
+}
+
+async function hasMovieMetadata(file: Blob, offset: number, end: number): Promise<boolean> {
+  let hasHeader = false;
+  let hasTrack = false;
+  for (let count = 0; offset < end && count < MAX_CONTAINER_ATOMS; count += 1) {
+    const atom = await readContainerAtom(file, offset, end);
+    if (!atom) return false;
+    if (atom.type === "mvhd" && atom.size > atom.headerSize) hasHeader = true;
+    if (atom.type === "trak" && atom.size > atom.headerSize) hasTrack = true;
+    offset += atom.size;
+  }
+  return offset === end && hasHeader && hasTrack;
+}
+
 export async function hasVideoContainer(file: Blob): Promise<boolean> {
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  return header.length === 12 && String.fromCharCode(...header.slice(4, 8)) === "ftyp";
+  let offset = 0;
+  for (let count = 0; offset < file.size && count < MAX_CONTAINER_ATOMS; count += 1) {
+    const atom = await readContainerAtom(file, offset, file.size);
+    if (!atom) return false;
+    if (atom.type === "ftyp") return atom.size >= atom.headerSize + 8;
+    if (atom.type === "moov") {
+      return hasMovieMetadata(file, offset + atom.headerSize, offset + atom.size);
+    }
+    offset += atom.size;
+  }
+  return false;
 }
 
 export function describeVideoDurationProblem(seconds: number): string | null {
