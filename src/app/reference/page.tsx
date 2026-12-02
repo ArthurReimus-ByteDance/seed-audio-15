@@ -105,6 +105,17 @@ export default function Page() {
         <Table head={["Input", "Limits"]} rows={LIMITS} />
       </Section>
 
+      <Section title="Local video uploads">
+        <Table head={["Topic", "App behaviour"]} rows={[
+          ["Upload", "Video to Audio and Video Dubbing accept MP4/MOV files up to 4 MB (4,000,000 bytes). Videos still need to meet the provider limits above. Use URL or authorized TOS input for larger sources."],
+          ["Files API", "The server uploads a fresh file for each take or retry after queue admission, using purpose=agent. It waits for an active file with a complete HTTPS download URL before calling Seed Audio. The ModelArk key stays server-side."],
+          ["Request size", "Video multipart requests are capped at 4.5 MB including metadata and reference audio. Use reference-audio URLs or a smaller video when combined inputs exceed the cap."],
+          ["Source lifetime", "Source files stay in runtime memory for retry, reuse and optional video muxing. They are not saved in drafts or History. Refresh requires selecting the file again."],
+          ["Cleanup", "The server deletes its own file after the attempt settles. Cleanup is best effort and independent of cancellation; provider retention is set to 25 hours for interrupted requests."],
+          ["SRT", "Files API does not support SRT uploads. Custom subtitles remain URL-only."],
+        ]} />
+      </Section>
+
       <Section title="SRT dubbing and subtitle downloads">
         <Table
           head={["Option", "Details"]}

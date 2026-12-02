@@ -34,6 +34,16 @@ Set `ARK_API_KEY` in `.env.local` to your ModelArk API key. The supplied guide c
 
 Activate the model in ModelArk before using the API key. Integration contract: [Seed Audio 1.5 integration guide](https://bytedance.larkoffice.com/wiki/IaAtwbHcuiGEoekYIa8cunhRnAg).
 
+### Local video uploads
+
+**Video to Audio** and **Video Dubbing** accept local MP4/MOV files up to **4 MB (4,000,000 bytes)**. Select Upload video, preview the source, then Generate. Larger videos still use the existing public URL or authorized `tos://` input. SRT remains URL-only because ModelArk Files API rejects SRT uploads.
+
+The local file stays in memory until generation. Each take and retry uploads its own copy through the server to ModelArk Files API with `purpose=agent`, resolves an active file's complete HTTPS download URL, and passes that URL to Seed Audio. Uploads start after queue admission. The Files endpoint is derived from `SEED_AUDIO_ENDPOINT` as its sibling `/files` resource; the key stays server-side. No separate bucket or service is required.
+
+The complete video multipart body is capped at 4.5 MB, including request metadata and inline reference audio. Use reference-audio URLs when they cannot fit alongside the video. Source files, Files IDs and temporary input URLs are not persisted in drafts or History. Runtime jobs retain the original file for retry, reuse and optional FFmpeg muxing; refresh requires selecting it again. Executable cURL previews are unavailable for local-video requests.
+
+Server-owned files are deleted on completion, failure or cancellation using an independent bounded cleanup request. Cleanup is best effort, does not prove provider processing stopped, and cannot run after forced server termination; files also receive a 25-hour retention expiry. Uploads with unknown outcomes are never blindly retried. If uploading both the original video and dubbed audio for muxing exceeds the request cap, download the audio and combine it locally.
+
 ### SRT and additional outputs
 
 On **Video Dubbing**, enter a **Target-language SRT URL** to skip translation and dub the supplied text. Select the matching target language. The public URL must serve UTF-8 SRT with each segment at most 15 seconds; the service validates the file contents. Local subtitle uploads are not supported. Remove glossary terms before supplying SRT, as `custom_subtitle` and `glossaries` are mutually exclusive. Dialogue enhancement supports `off`, `low`, `medium` and `high`.

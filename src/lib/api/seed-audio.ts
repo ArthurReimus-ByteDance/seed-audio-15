@@ -9,6 +9,10 @@ import {
 } from "@/lib/seed-audio/schemas";
 import { http, RequestCancelled } from "./http";
 import { artifactLabel } from "@/lib/seed-audio/artifacts";
+import { hasUploadedVideo } from "@/lib/seed-audio/video-source";
+import { MAX_VIDEO_MULTIPART_BYTES, MULTIPART_OVERHEAD_BYTES } from "@/lib/seed-audio/constants";
+import { requestBodyBytes } from "@/lib/seed-audio/size";
+import { describeVideoFileProblem } from "@/lib/video-files";
 
 export type GeneratedTrack = GenerateResult["audios"][number] & { blob: Blob };
 
@@ -25,9 +29,21 @@ export async function fetchAudioBlob(url: string, signal?: AbortSignal): Promise
   return data;
 }
 
-export async function generateAudio(request: GenerateRequestInput, signal?: AbortSignal): Promise<GeneratedRun> {
+export async function generateAudio(request: GenerateRequestInput, signal?: AbortSignal, videoFile?: File): Promise<GeneratedRun> {
   try {
-    const { data } = await http.post("/generate", request, { signal });
+    let body: GenerateRequestInput | FormData = request;
+    if (hasUploadedVideo(request) !== Boolean(videoFile)) throw new Error("Choose either a video file or a URL.");
+    if (videoFile) {
+      const problem = describeVideoFileProblem(videoFile);
+      if (problem) throw new Error(problem);
+      if (videoFile.size + requestBodyBytes(request) + MULTIPART_OVERHEAD_BYTES > MAX_VIDEO_MULTIPART_BYTES) {
+        throw new Error("The video and other inputs exceed the upload limit. Use URLs or smaller files.");
+      }
+      body = new FormData();
+      body.append("request", JSON.stringify(request));
+      body.append("video", videoFile, videoFile.name);
+    }
+    const { data } = await http.post("/generate", body, { signal });
     const result = generateResultSchema.parse(data);
     const tracks = await Promise.all(
       result.audios.map(async (audio) => ({ ...audio, blob: await fetchAudioBlob(audio.url, signal) })),

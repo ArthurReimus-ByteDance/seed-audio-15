@@ -25,6 +25,7 @@ export type Job = {
   mode: StudioMode;
   title: string;
   request: GenerateRequest;
+  videoFile?: File;
   autoMux: boolean;
   status: JobStatus;
   startedAt: number;
@@ -33,7 +34,7 @@ export type Job = {
   result?: JobResult;
 };
 
-type SubmitInput = { request: GenerateRequest; title: string; takes: number; muxVideo?: boolean };
+type SubmitInput = { request: GenerateRequest; title: string; takes: number; muxVideo?: boolean; videoFile?: File };
 
 type JobsState = {
   jobs: Job[];
@@ -79,7 +80,7 @@ export const useJobsStore = create<JobsState>()((set, get) => {
     controllers.set(job.id, controller);
     const label = job.takes > 1 ? `Take ${job.take}/${job.takes}` : undefined;
     try {
-      const run = await generateAudio(job.request, controller.signal);
+      const run = await generateAudio(job.request, controller.signal, job.videoFile);
       const urls = run.tracks.map((track) => URL.createObjectURL(track.blob));
       let entryId: string | null = null;
       let createdAt = Date.now();
@@ -118,7 +119,7 @@ export const useJobsStore = create<JobsState>()((set, get) => {
 
   return {
     jobs: [],
-    submit: ({ request, title, takes, muxVideo }) => {
+    submit: ({ request, title, takes, muxVideo, videoFile }) => {
       const groupId = crypto.randomUUID();
       const created: Job[] = Array.from({ length: takes }, (_, index) => ({
         id: crypto.randomUUID(),
@@ -128,6 +129,7 @@ export const useJobsStore = create<JobsState>()((set, get) => {
         mode: request.mode,
         title,
         request,
+        videoFile,
         autoMux: Boolean(muxVideo),
         status: "running",
         startedAt: Date.now(),
@@ -142,7 +144,7 @@ export const useJobsStore = create<JobsState>()((set, get) => {
       const job = get().jobs.find((candidate) => candidate.id === id);
       if (!job || job.status === "running") return;
       get().dismiss(id);
-      get().submit({ request: job.request, title: job.title, takes: 1, muxVideo: job.autoMux });
+      get().submit({ request: job.request, title: job.title, takes: 1, muxVideo: job.autoMux, videoFile: job.videoFile });
     },
     createDubbedVideo: async (id) => {
       const job = get().jobs.find((candidate) => candidate.id === id);
@@ -153,7 +155,9 @@ export const useJobsStore = create<JobsState>()((set, get) => {
       muxControllers.set(id, controller);
       patchMux(id, { status: "running" });
       try {
-        const video = await muxDubbedVideo(job.request.video, { url: originalAudioUrl(track.url), blob: track.blob }, controller.signal);
+        const source = job.videoFile ?? (typeof job.request.video === "string" ? job.request.video : null);
+        if (!source) throw new Error("The original video is no longer available. Select it again.");
+        const video = await muxDubbedVideo(source, { url: originalAudioUrl(track.url), blob: track.blob }, controller.signal);
         const url = URL.createObjectURL(video);
         if (!get().jobs.some((candidate) => candidate.id === id)) {
           URL.revokeObjectURL(url);

@@ -66,4 +66,20 @@ describe("muxDubbedVideo", () => {
     await expect(muxDubbedVideo("https://v.test/s.mp4", { url: null, blob: audio.blob })).rejects.toThrow(/\(500\)/);
     expect(new MuxRequestError("m", "c").code).toBe("c");
   });
+
+  it("keeps the local video on both audio-URL and audio-file attempts", async () => {
+    post.mockRejectedValueOnce(jsonError(502, { error: "expired", code: "audio_download_failed" })).mockResolvedValueOnce({ data: new Blob(["mp4"]) });
+    const file = new File(["original"], "original.mp4");
+    await muxDubbedVideo(file, audio);
+    for (const index of [0, 1]) {
+      expect(await (fields(index).video as File).text()).toBe("original");
+      expect(fields(index)).not.toHaveProperty("videoUrl");
+    }
+  });
+
+  it("does not post a local-video fallback whose audio makes the request too large", async () => {
+    const file = new File([new Uint8Array(4_000_000)], "v.mp4");
+    await expect(muxDubbedVideo(file, { url: null, blob: new Blob([new Uint8Array(600_000)]) })).rejects.toThrow(/upload limit/);
+    expect(post).not.toHaveBeenCalled();
+  });
 });

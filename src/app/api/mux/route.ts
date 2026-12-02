@@ -9,6 +9,11 @@ import { parseAllowedAudioUrl } from "@/server/audio-url";
 import { getServerEnv } from "@/server/env";
 import { downloadDubAudio, downloadVideo, getMuxLimiter, isFfmpegAvailable, MAX_AUDIO_BYTES, MuxError, muxVideoWithAudio } from "@/server/mux";
 import { UnsafeUrlError } from "@/server/url-guard";
+import { readBoundedBody } from "@/server/request-body";
+import { getRequestLimitBytes } from "@/server/limits";
+import { UpstreamError } from "@/server/upstream";
+import { MAX_VIDEO_MULTIPART_BYTES, MAX_VIDEO_UPLOAD_BYTES } from "@/lib/seed-audio/constants";
+import { describeVideoFileProblem, hasVideoContainer } from "@/lib/video-files";
 
 export const maxDuration = 300;
 
@@ -21,11 +26,26 @@ export async function POST(request: Request) {
     return fail("Combining audio with video needs ffmpeg on the server. Install ffmpeg or set FFMPEG_PATH.", 503);
   }
 
-  const form = await request.formData().catch(() => null);
-  if (!form) return fail("Send the video URL and the dubbed audio as multipart form data", 400);
+  let form: FormData;
+  let multipartBytes: number;
+  try {
+    const bounded = await readBoundedBody(request, getRequestLimitBytes());
+    multipartBytes = Number(bounded.headers.get("content-length"));
+    form = await bounded.formData();
+  } catch (error) {
+    if (error instanceof UpstreamError) return fail(error.message, error.status);
+    return fail("Send the video and dubbed audio as multipart form data", 400);
+  }
 
   const videoUrl = urlField.safeParse(form.get("videoUrl"));
-  if (!videoUrl.success) return fail("A video URL is required", 400);
+  const videoFile = form.get("video");
+  if (videoFile !== null) {
+    if (!(videoFile instanceof File) || form.has("videoUrl") || form.getAll("video").length !== 1) return fail("Choose one video file or URL", 400);
+    const problem = describeVideoFileProblem(videoFile);
+    if (problem) return fail(problem, videoFile.size > MAX_VIDEO_UPLOAD_BYTES ? 413 : 400);
+    if (!(await hasVideoContainer(videoFile))) return fail("The uploaded file is not an MP4 or MOV container", 400);
+    if (multipartBytes > MAX_VIDEO_MULTIPART_BYTES) return fail("The video and dubbed audio exceed the upload limit", 413);
+  } else if (!videoUrl.success) return fail("A video URL or file is required", 400);
 
   const audioUrl = urlField.safeParse(form.get("audioUrl"));
   const audioFile = form.get("audio");
@@ -49,7 +69,8 @@ export async function POST(request: Request) {
   try {
     await getMuxLimiter().run(async () => {
       if (request.signal.aborted) throw new MuxError("Request cancelled", 499);
-      await downloadVideo(videoUrl.data, videoPath, { allowLocalhost });
+      if (videoFile instanceof File) await writeFile(videoPath, Buffer.from(await videoFile.arrayBuffer()));
+      else if (videoUrl.success) await downloadVideo(videoUrl.data, videoPath, { allowLocalhost });
       if (audioUrl.success) {
         await downloadDubAudio(audioUrl.data, audioPath, { allowLocalhost }, validateAudioHost);
       } else if (audioFile instanceof File) {

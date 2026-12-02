@@ -25,7 +25,7 @@ describe("validateStudioForm", () => {
   });
 
   it("requires a video URL for video to audio but allows no audio clips", () => {
-    expect(validateStudioForm("video-to-audio", form({ prompt: "Hi" }), {})).toMatchObject({ ok: false, errors: { video: "Add a video URL" } });
+    expect(validateStudioForm("video-to-audio", form({ prompt: "Hi" }), {})).toMatchObject({ ok: false, errors: { video: "Add a video URL or upload a video" } });
     expect(validateStudioForm("video-to-audio", form({ prompt: "Hi", videoSource: "https://x.test/v.mp4" }), {})).toMatchObject({ ok: true });
   });
 
@@ -286,5 +286,42 @@ describe("platform upload limit", () => {
 
   it("does not count URL sources", () => {
     expect(validateStudioForm("reference-voice", form({ prompt: "(@Audio1) says hi", referenceAudios: [clip("a")] }), {}, vercel).ok).toBe(true);
+  });
+});
+
+describe("local video submissions", () => {
+  const videoFile = new File(["video"], "source.mp4", { type: "video/mp4" });
+
+  it("uses an explicit upload source for both video modes, never a blob URL", () => {
+    expect(validateStudioForm("video-to-audio", form({ prompt: "Hi", videoFile }), {})).toMatchObject({
+      ok: true, request: { referenceVideo: { type: "upload" } },
+    });
+    expect(validateStudioForm("video-translation", form({ targetLanguage: "en", videoFile }), {})).toMatchObject({
+      ok: true, request: { video: { type: "upload" } },
+    });
+  });
+
+  it("rejects conflicting sources and oversized files", () => {
+    expect(validateStudioForm("video-translation", form({ targetLanguage: "en", videoFile, videoSource: "https://x.test/v.mp4" }), {})).toMatchObject({
+      ok: false, errors: { video: expect.stringContaining("not both") },
+    });
+    const large = new File([new Uint8Array(4_000_001)], "v.mp4");
+    expect(validateStudioForm("video-to-audio", form({ prompt: "Hi", videoFile: large }), {})).toMatchObject({
+      ok: false, errors: { video: expect.stringContaining("4 MB") },
+    });
+  });
+
+  it("includes all metadata and reference audio in the multipart budget", () => {
+    const referenceAudios = [{ ...clip("a", `data:audio/wav;base64,${"A".repeat(600_000)}`), origin: "file" as const }];
+    const large = new File([new Uint8Array(4_000_000)], "v.mp4");
+    expect(validateStudioForm("video-to-audio", form({ prompt: "Hi", videoFile: large, referenceAudios }), {})).toMatchObject({
+      ok: false, errors: { video: expect.stringContaining("other inputs") },
+    });
+    expect(validateStudioForm("video-to-audio", form({ prompt: "Hi", videoFile: large, referenceAudios: [clip("a")] }), {}).ok).toBe(true);
+  });
+
+  it("shows file errors immediately and ignores stale files in non-video modes", () => {
+    expect(visibleErrors({ video: "bad" }, form({ videoFile }), false)).toEqual({ video: "bad" });
+    expect(validateStudioForm("text-to-audio", form({ prompt: "Hi", videoFile }), {}).ok).toBe(true);
   });
 });
