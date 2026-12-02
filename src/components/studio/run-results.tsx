@@ -16,6 +16,7 @@ import { downloadFileName, formatBytes, formatDuration, formatTimestamp } from "
 import { MODE_DEFINITIONS } from "@/lib/seed-audio/modes";
 import { buildUpstreamPayload } from "@/lib/seed-audio/payload";
 import { toCurl } from "@/lib/seed-audio/inspect";
+import { hasUploadedVideo } from "@/lib/seed-audio/video-source";
 import { useJobsStore, type Job } from "@/stores/jobs";
 import { ArtifactDownloads } from "./artifact-downloads";
 
@@ -51,7 +52,7 @@ function RunningCard({ job }: { job: Job }) {
         <div>
           <p className="flex items-center justify-center gap-2 text-sm font-medium">
             <Sparkles className="size-4 text-brand" />
-            Seed Audio is composing your audio...
+            {job.videoFile ? "Uploading your video and composing audio..." : "Seed Audio is composing your audio..."}
             {label ? <Badge variant="secondary">{label}</Badge> : null}
           </p>
           <p className="mt-1 text-xs text-muted-foreground tabular-nums">{formatDuration(elapsed)} elapsed. Long audio and video can take several minutes. You can leave this page.</p>
@@ -137,10 +138,10 @@ function JobDetails({ job }: { job: Job }) {
         ))}
       </dl>
       <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" size="xs" onClick={() => void copyCurl()}>
+        <Button type="button" variant="outline" size="xs" disabled={hasUploadedVideo(job.request)} onClick={() => void copyCurl()}>
           {copied ? <Check /> : <Terminal />} {copied ? "Copied" : "Copy as cURL"}
         </Button>
-        <span className="text-muted-foreground">Uploaded audio is replaced with a placeholder.</span>
+        <span className="text-muted-foreground">{hasUploadedVideo(job.request) ? "The local video uses a temporary server-side Files URL; select URL input for executable cURL." : "Uploaded audio is replaced with a placeholder."}</span>
       </div>
       <details>
         <summary className="cursor-pointer text-muted-foreground">Raw response (audio links replaced by local proxy paths)</summary>

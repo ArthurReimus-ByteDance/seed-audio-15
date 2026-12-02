@@ -247,3 +247,33 @@ describe("completion toasts", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("runtime video ownership", () => {
+  const videoFile = new File(["video"], "source.mp4", { type: "video/mp4" });
+  const localRequest: GenerateRequest = { mode: "video-translation", video: { type: "upload" }, targetLanguage: "en", glossaries: [], config: {} };
+
+  it("retains the immutable original for every independent take and retry", async () => {
+    generateAudio.mockRejectedValue(new Error("failed"));
+    const ids = useJobsStore.getState().submit({ request: localRequest, title: "Dub", takes: 2, videoFile });
+    await settle();
+    expect(generateAudio).toHaveBeenCalledTimes(2);
+    expect(generateAudio.mock.calls.every((call) => call[2] === videoFile)).toBe(true);
+    expect(jobs().every((job) => job.videoFile === videoFile)).toBe(true);
+    useJobsStore.getState().retry(ids[0]);
+    await settle();
+    expect(generateAudio.mock.calls[2][2]).toBe(videoFile);
+    expect(localRequest.video).toEqual({ type: "upload" });
+  });
+
+  it("uses the local original for delayed mux without a temporary provider URL", async () => {
+    generateAudio.mockResolvedValue(run());
+    muxDubbedVideo.mockResolvedValue(new Blob(["mp4"]));
+    const [id] = useJobsStore.getState().submit({ request: localRequest, title: "Dub", takes: 1, videoFile });
+    await settle();
+    await useJobsStore.getState().createDubbedVideo(id);
+    expect(muxDubbedVideo).toHaveBeenCalledWith(videoFile, expect.any(Object), expect.any(AbortSignal));
+    expect(jobs()[0].result?.mux?.status).toBe("done");
+    useJobsStore.getState().dismiss(id);
+    expect(jobs()).toHaveLength(0);
+  });
+});

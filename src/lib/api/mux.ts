@@ -1,5 +1,6 @@
 import { isAxiosError, isCancel } from "axios";
 import { http, RequestCancelled } from "./http";
+import { MAX_VIDEO_MULTIPART_BYTES, MULTIPART_OVERHEAD_BYTES } from "@/lib/seed-audio/constants";
 
 export class MuxRequestError extends Error {
   constructor(
@@ -34,6 +35,10 @@ async function toRequestError(error: unknown): Promise<unknown> {
 
 async function post(form: FormData, signal?: AbortSignal): Promise<Blob> {
   try {
+    const bytes = [...form.values()].reduce((sum, value) => sum + (typeof value === "string" ? new TextEncoder().encode(value).length : value.size), MULTIPART_OVERHEAD_BYTES);
+    if (form.has("video") && bytes > MAX_VIDEO_MULTIPART_BYTES) {
+      throw new MuxRequestError("The video and dubbed audio exceed the upload limit. Download the audio and combine it locally.");
+    }
     const { data } = await http.post<Blob>("/mux", form, { responseType: "blob", signal });
     return data;
   } catch (error) {
@@ -44,10 +49,14 @@ async function post(form: FormData, signal?: AbortSignal): Promise<Blob> {
 
 export type DubAudio = { url: string | null; blob: Blob };
 
-export async function muxDubbedVideo(videoUrl: string, audio: DubAudio, signal?: AbortSignal): Promise<Blob> {
+export async function muxDubbedVideo(videoSource: string | File, audio: DubAudio, signal?: AbortSignal): Promise<Blob> {
+  const appendVideo = (form: FormData) => {
+    if (typeof videoSource === "string") form.append("videoUrl", videoSource);
+    else form.append("video", videoSource, videoSource.name);
+  };
   if (audio.url) {
     const byUrl = new FormData();
-    byUrl.append("videoUrl", videoUrl);
+    appendVideo(byUrl);
     byUrl.append("audioUrl", audio.url);
     try {
       return await post(byUrl, signal);
@@ -56,7 +65,7 @@ export async function muxDubbedVideo(videoUrl: string, audio: DubAudio, signal?:
     }
   }
   const byUpload = new FormData();
-  byUpload.append("videoUrl", videoUrl);
+  appendVideo(byUpload);
   byUpload.append("audio", audio.blob, "dub-audio");
   return post(byUpload, signal);
 }

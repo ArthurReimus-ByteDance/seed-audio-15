@@ -46,3 +46,33 @@ describe("generateAudio outputs", () => {
     expect((await generateAudio(request)).artifacts).toEqual([]);
   });
 });
+
+describe("video upload transport", () => {
+  const localRequest = { mode: "video-translation" as const, video: { type: "upload" as const }, targetLanguage: "en" };
+  const file = new File(["video"], "clip.mp4", { type: "video/mp4" });
+
+  it("sends multipart metadata and the original File without serializing its bytes", async () => {
+    vi.mocked(http.get).mockResolvedValue({ data: new Blob(["audio"]) });
+    const controller = new AbortController();
+    await generateAudio(localRequest, controller.signal, file);
+    const body = vi.mocked(http.post).mock.calls[0][1] as FormData;
+    expect(JSON.parse(String(body.get("request")))).toEqual(localRequest);
+    expect(await (body.get("video") as File).text()).toBe("video");
+    expect(vi.mocked(http.post).mock.calls[0][2]).toMatchObject({ signal: controller.signal });
+  });
+
+  it("preserves JSON URL requests", async () => {
+    vi.mocked(http.get).mockResolvedValue({ data: new Blob(["audio"]) });
+    const urlRequest = { ...localRequest, video: "https://x.test/v.mp4" };
+    await generateAudio(urlRequest);
+    expect(vi.mocked(http.post).mock.calls[0][1]).toEqual(urlRequest);
+  });
+
+  it("rejects missing files, conflicting sources, and combined oversized inputs before posting", async () => {
+    await expect(generateAudio(localRequest)).rejects.toThrow(/file or a URL/);
+    await expect(generateAudio({ ...localRequest, video: "https://x.test/v.mp4" }, undefined, file)).rejects.toThrow(/file or a URL/);
+    const large = new File([new Uint8Array(4_000_000)], "v.mp4");
+    await expect(generateAudio({ mode: "video-to-audio", prompt: "Hi", referenceVideo: { type: "upload" }, referenceAudios: ["A".repeat(600_000)] }, undefined, large)).rejects.toThrow(/upload limit/);
+    expect(http.post).not.toHaveBeenCalled();
+  });
+});

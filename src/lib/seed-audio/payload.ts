@@ -24,7 +24,10 @@ export type UpstreamPayload = {
 const textItem = (text: string): ContentItem => ({ type: "text", text });
 const audioItem = (url: string, role: string): ContentItem => ({ type: "audio_url", audio_url: { url }, role });
 const imageItem = (url: string): ContentItem => ({ type: "image_url", image_url: { url }, role: "reference_image" });
-const videoItem = (url: string, role: string): ContentItem => ({ type: "video_url", video_url: { url }, role });
+const videoItem = (url: string | { type: "upload" }, role: string): ContentItem => {
+  if (typeof url !== "string") throw new Error("Resolve the uploaded video before building the Seed Audio payload");
+  return { type: "video_url", video_url: { url }, role };
+};
 
 function toAudioConfig(config: AudioConfig): Record<string, number> | undefined {
   const entries = {

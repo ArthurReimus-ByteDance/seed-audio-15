@@ -18,6 +18,10 @@ export const CLIP_SECONDS = {
   separation: { min: 2, max: 360 },
 } as const;
 export const MAX_REFERENCE_TOTAL_SECONDS = 180;
+export const MAX_VIDEO_UPLOAD_BYTES = 4_000_000;
+export const MAX_VIDEO_MULTIPART_BYTES = 4_500_000;
+export const MULTIPART_OVERHEAD_BYTES = 16 * 1024;
+export const VIDEO_SECONDS = { min: 4, max: 360 } as const;
 export const IMAGE_FORMATS = ["jpeg", "png", "webp", "bmp", "tiff", "gif", "heic", "heif"] as const;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const IMAGE_PIXELS = { min: 300, max: 6000 } as const;

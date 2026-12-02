@@ -1,8 +1,9 @@
 import { describeImageProblem } from "@/lib/image-files";
+import { describeVideoFileProblem } from "@/lib/video-files";
 import { lintPrompt } from "@/lib/prompt/lint";
-import { CLIP_SECONDS, MAX_REFERENCE_TOTAL_SECONDS, type DialogueEnhancement, type OutputInclude } from "@/lib/seed-audio/constants";
+import { CLIP_SECONDS, MAX_REFERENCE_TOTAL_SECONDS, MAX_VIDEO_MULTIPART_BYTES, MULTIPART_OVERHEAD_BYTES, type DialogueEnhancement, type OutputInclude } from "@/lib/seed-audio/constants";
 import { MODE_DEFINITIONS, type StudioMode } from "@/lib/seed-audio/modes";
-import { describeSize, exceedsRequestLimit, MAX_REQUEST_BYTES } from "@/lib/seed-audio/size";
+import { describeSize, exceedsRequestLimit, MAX_REQUEST_BYTES, requestBodyBytes } from "@/lib/seed-audio/size";
 import { generateRequestSchema, type AudioConfig, type GenerateRequest } from "@/lib/seed-audio/schemas";
 
 export type ReferenceAudioItem = {
@@ -32,6 +33,7 @@ export type StudioFormState = {
   prompt: string;
   referenceAudios: ReferenceAudioItem[];
   videoSource: string;
+  videoFile: File | null;
   targetLanguage: string;
   glossaries: GlossaryRow[];
   customSubtitleUrl: string;
@@ -46,6 +48,7 @@ export const EMPTY_FORM: StudioFormState = {
   prompt: "",
   referenceAudios: [],
   videoSource: "",
+  videoFile: null,
   targetLanguage: "",
   glossaries: [],
   customSubtitleUrl: "",
@@ -82,11 +85,11 @@ function buildBase(mode: StudioMode, form: StudioFormState, config: AudioConfig)
     case "reference-voice":
       return { mode, prompt: form.prompt, referenceAudios: audios, config };
     case "video-to-audio":
-      return { mode, prompt: form.prompt, referenceVideo: form.videoSource, referenceAudios: audios, config };
+      return { mode, prompt: form.prompt, referenceVideo: form.videoFile ? { type: "upload" } : form.videoSource, referenceAudios: audios, config };
     case "video-translation":
       return {
         mode,
-        video: form.videoSource,
+        video: form.videoFile ? { type: "upload" } : form.videoSource,
         targetLanguage: form.targetLanguage,
         customSubtitle: form.customSubtitleUrl.trim() ? { format: "srt", url: form.customSubtitleUrl.trim() } : undefined,
         dialogueEnhancement: form.dialogueEnhancement,
@@ -133,7 +136,7 @@ function missingInputMessage(mode: StudioMode): FieldErrors {
   const definition = MODE_DEFINITIONS[mode];
   const errors: FieldErrors = {};
   if (definition.referenceAudio === "required") errors.audios = definition.singleAudio ? "Add the audio to separate" : "Add at least one reference clip";
-  if (definition.referenceVideo === "required") errors.video = "Add a video URL";
+  if (definition.referenceVideo === "required") errors.video = "Add a video URL or upload a video";
   return errors;
 }
 
@@ -181,6 +184,17 @@ function glossaryRowErrors(form: StudioFormState): FieldErrors["glossaryRows"] {
 export function validateStudioForm(mode: StudioMode, form: StudioFormState, config: AudioConfig, limits: FormLimits = { maxRequestBytes: MAX_REQUEST_BYTES }): ValidationResult {
   const errors: FieldErrors = {};
   const parsed = generateRequestSchema.safeParse({ ...buildBase(mode, form, config), include: form.include });
+  if (MODE_DEFINITIONS[mode].referenceVideo !== "none" && form.videoFile) {
+    if (form.videoSource.trim()) errors.video = "Choose either a video upload or a URL, not both.";
+    else {
+      const problem = describeVideoFileProblem(form.videoFile);
+      if (problem) errors.video = problem;
+      const total = form.videoFile.size + requestBodyBytes({ ...buildBase(mode, form, config), include: form.include }) + MULTIPART_OVERHEAD_BYTES;
+      if (total > Math.min(limits.maxRequestBytes, MAX_VIDEO_MULTIPART_BYTES)) {
+        errors.video ??= "The video and other inputs exceed this request's upload limit. Use URLs for reference audio or a smaller video.";
+      }
+    }
+  }
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const field = fieldFor(issue.path);
@@ -233,7 +247,7 @@ export function visibleErrors(errors: FieldErrors, form: StudioFormState, attemp
   const visible: FieldErrors = { ...errors };
   if (form.prompt.trim() === "") delete visible.prompt;
   if (form.referenceAudios.length === 0) delete visible.audios;
-  if (form.videoSource.trim() === "") delete visible.video;
+  if (form.videoSource.trim() === "" && !form.videoFile) delete visible.video;
   if (form.targetLanguage === "") delete visible.targetLanguage;
   return visible;
 }

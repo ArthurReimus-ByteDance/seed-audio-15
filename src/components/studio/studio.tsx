@@ -120,7 +120,7 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
       () =>
         saveDraft(mode, {
           prompt: form.prompt,
-          videoSource: form.videoSource,
+          videoSource: form.videoFile ? "" : form.videoSource,
           targetLanguage: form.targetLanguage,
           glossaries: form.glossaries,
           customSubtitleUrl: form.customSubtitleUrl,
@@ -181,18 +181,23 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
       toast.error("Check the highlighted fields");
       return;
     }
-    submitJob({ request: result.request, title: definition.title, takes: form.takes, muxVideo: mode === "video-translation" && form.muxVideo && status.data?.ffmpeg !== false });
+    submitJob({ request: result.request, title: definition.title, takes: form.takes, videoFile: definition.referenceVideo !== "none" ? form.videoFile ?? undefined : undefined, muxVideo: mode === "video-translation" && form.muxVideo && status.data?.ffmpeg !== false });
   };
 
   const reuse = (job: Job) => {
     const request = job.request;
     if (request.mode !== "video-translation") patchForm({ prompt: request.prompt });
     else patchForm({
-      videoSource: request.video,
+      videoSource: typeof request.video === "string" ? request.video : "",
+      videoFile: job.videoFile ?? null,
       targetLanguage: request.targetLanguage,
       glossaries: request.glossaries.map((row) => ({ ...row, id: crypto.randomUUID() })),
       customSubtitleUrl: request.customSubtitle?.url ?? "",
       dialogueEnhancement: request.dialogueEnhancement ?? "off",
+    });
+    if (request.mode === "video-to-audio") patchForm({
+      videoSource: typeof request.referenceVideo === "string" ? request.referenceVideo : "",
+      videoFile: job.videoFile ?? null,
     });
     patchForm({ include: request.include ?? [] });
     setConfig(request.config);
@@ -262,8 +267,10 @@ function StudioWorkspace({ mode }: { mode: StudioMode }) {
                 <VideoSourceField
                   label={mode === "video-translation" ? "Source video" : "Reference video"}
                   value={form.videoSource}
+                  file={form.videoFile}
                   error={errors.video}
-                  onChange={(videoSource) => patchForm({ videoSource })}
+                  onChange={(videoSource) => patchForm({ videoSource, videoFile: null })}
+                  onFileChange={(videoFile) => patchForm({ videoFile, videoSource: "" })}
                 />
               ) : null}
 

@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import { buildUpstreamPayload } from "@/lib/seed-audio/payload";
 import { generateRequestSchema } from "@/lib/seed-audio/schemas";
-import { describeSize, exceedsRequestLimit } from "@/lib/seed-audio/size";
+import { MAX_VIDEO_MULTIPART_BYTES, MAX_VIDEO_UPLOAD_BYTES } from "@/lib/seed-audio/constants";
+import { hasUploadedVideo, resolveUploadedVideo } from "@/lib/seed-audio/video-source";
+import { describeVideoFileProblem, hasVideoContainer } from "@/lib/video-files";
+import { withUploadedVideo } from "@/server/ark-files";
 import { getServerEnv, isConfigured } from "@/server/env";
 import { getRequestLimitBytes } from "@/server/limits";
 import { getLimiter } from "@/server/limiter";
 import { callSeedAudio, UpstreamError } from "@/server/upstream";
+import { readBoundedBody, readMultipartBody } from "@/server/request-body";
 
 export const maxDuration = 300;
 
@@ -20,19 +24,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const declaredBytes = Number(request.headers.get("content-length") ?? 0);
-  const limit = getRequestLimitBytes();
-  if (exceedsRequestLimit(declaredBytes, limit)) {
-    return NextResponse.json(
-      { error: `The request is ${describeSize(declaredBytes)}, over the ${describeSize(limit)} limit. Use public URLs for some audio instead of uploading it.` },
-      { status: 413 },
-    );
-  }
-
   let body: unknown;
+  let videoFile: File | undefined;
   try {
-    body = await request.json();
-  } catch {
+    if (request.headers.get("content-type")?.startsWith("multipart/form-data")) {
+      const form = await readMultipartBody(request, Math.min(getRequestLimitBytes(), MAX_VIDEO_MULTIPART_BYTES));
+      const metadata = form.get("request");
+      const video = form.get("video");
+      if (form.getAll("request").length !== 1 || form.getAll("video").length !== 1 ||
+          [...form.keys()].some((key) => key !== "request" && key !== "video") || typeof metadata !== "string" || !(video instanceof File)) {
+        throw new UpstreamError("Send one video and one request field", 400);
+      }
+      const problem = describeVideoFileProblem(video);
+      if (problem) throw new UpstreamError(problem, video.size > MAX_VIDEO_UPLOAD_BYTES ? 413 : 400);
+      if (!(await hasVideoContainer(video))) throw new UpstreamError("The uploaded file is not an MP4 or MOV container", 400);
+      videoFile = video;
+      body = JSON.parse(metadata);
+    } else {
+      body = await (await readBoundedBody(request, getRequestLimitBytes())).json();
+    }
+  } catch (error) {
+    if (error instanceof UpstreamError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Request body must be valid JSON" }, { status: 400 });
   }
 
@@ -42,11 +54,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: issues[0]?.message ?? "Invalid request", issues }, { status: 400 });
   }
 
-  const payload = buildUpstreamPayload(env.model, parsed.data);
+  if (hasUploadedVideo(parsed.data) !== Boolean(videoFile)) {
+    return NextResponse.json({ error: "An upload source requires a video file; URL sources must not include a file" }, { status: 400 });
+  }
   try {
-    const result = await getLimiter(env.maxConcurrency).run(() => {
+    const result = await getLimiter(env.maxConcurrency).run(async () => {
       if (request.signal.aborted) throw new UpstreamError("Request cancelled", 499);
-      return callSeedAudio(env.endpoint, env.apiKey, payload, toProxyUrl, request.signal);
+      const generate = (videoUrl?: string) => {
+        const resolved = videoUrl ? resolveUploadedVideo(parsed.data, videoUrl) : parsed.data;
+        return callSeedAudio(env.endpoint, env.apiKey, buildUpstreamPayload(env.model, resolved), toProxyUrl, request.signal);
+      };
+      return videoFile
+        ? withUploadedVideo(new URL("../files", env.endpoint).href, env.apiKey, videoFile, generate, request.signal)
+        : generate();
     });
     return NextResponse.json(result);
   } catch (error) {

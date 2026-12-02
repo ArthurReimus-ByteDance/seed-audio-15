@@ -8,10 +8,12 @@ import { copyText } from "@/lib/clipboard";
 import { previewPayload, toCurl } from "@/lib/seed-audio/inspect";
 import { buildUpstreamPayload } from "@/lib/seed-audio/payload";
 import type { GenerateRequest } from "@/lib/seed-audio/schemas";
+import { hasUploadedVideo } from "@/lib/seed-audio/video-source";
 
 export function RequestPreview({ request }: { request: GenerateRequest | null }) {
   const [copied, setCopied] = useState<"json" | "curl" | null>(null);
-  const payload = useMemo(() => (request ? buildUpstreamPayload("model", request) : null), [request]);
+  const uploaded = request ? hasUploadedVideo(request) : false;
+  const payload = useMemo(() => (request && !uploaded ? buildUpstreamPayload("model", request) : null), [request, uploaded]);
   const json = useMemo(() => (payload ? JSON.stringify(previewPayload(payload), null, 2) : ""), [payload]);
 
   const copy = async (kind: "json" | "curl") => {
@@ -23,7 +25,7 @@ export function RequestPreview({ request }: { request: GenerateRequest | null })
   };
 
   if (!payload) {
-    return <p className="rounded-xl border border-dashed p-4 text-xs text-muted-foreground">Complete the form to preview the exact request that will be sent to Seed Audio.</p>;
+    return <p className="rounded-xl border border-dashed p-4 text-xs text-muted-foreground">{uploaded ? "This request uploads the local video through ModelArk Files API. Its temporary URL is resolved server-side immediately before generation, so an executable cURL preview is unavailable. Use URL input to preview a direct Seed Audio request." : "Complete the form to preview the exact request that will be sent to Seed Audio."}</p>;
   }
 
   return (

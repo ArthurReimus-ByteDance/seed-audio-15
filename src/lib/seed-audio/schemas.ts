@@ -39,12 +39,17 @@ export const imageSourceSchema = z
   })
   .refine((value) => value.length <= MAX_IMAGE_DATA_URI_LENGTH, { message: "Image exceeds the 10 MB limit" });
 
-export const videoSourceSchema = z
+const videoUrlSchema = z
   .string()
   .trim()
   .refine((value) => /^https?:\/\/\S+$/.test(value) || /^tos:\/\/\S+$/.test(value), {
     message: "Use a public http(s) URL or a tos:// URI",
   });
+
+export const videoSourceSchema = z.union([
+  videoUrlSchema,
+  z.strictObject({ type: z.literal("upload") }),
+], { error: "Use a public http(s) URL, a tos:// URI, or upload a video" });
 
 const rateField = (name: keyof typeof RATE_LIMITS) =>
   z.number().int().min(RATE_LIMITS[name].min).max(RATE_LIMITS[name].max).optional();
